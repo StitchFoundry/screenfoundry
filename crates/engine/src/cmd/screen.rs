@@ -705,6 +705,17 @@ fn dtf_files(s: &mut Session, p: &Value) -> Result<Value> {
                     .collect::<Result<_>>()?,
                 _ => return Err(bad(C, "`artboards` is \"all\" or a list of artboard numbers")),
             };
+            // "all" is capped too, before any artboard is rendered (issue #126).
+            if wanted.len() > sc_core::dtf::MAX_DESIGNS {
+                return Err(bad(
+                    C,
+                    format!(
+                        "`artboards` holds at most {} designs and the document has {}: list the ones to put on the sheet",
+                        sc_core::dtf::MAX_DESIGNS,
+                        wanted.len()
+                    ),
+                ));
+            }
             let width_mm = num_req(p, C, "sheetWidthMm", 10.0..=2000.0)?;
             let gap = px(num(p, C, "gapMm", 5.0, 0.0..=100.0)?);
             // The sheet holds every design, so it is at least their total area: refuse a sheet
