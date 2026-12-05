@@ -1113,6 +1113,18 @@ fn a_gang_sheet_over_the_size_cap_is_refused_before_any_artboard_is_rendered() {
 }
 
 #[test]
+fn a_gang_sheet_of_all_artboards_over_the_design_cap_is_refused_up_front() {
+    // Issue #126: "all" must meet the same 200-design cap as a list, naming `artboards`.
+    let mut s = Session::new();
+    s.execute("file.new", &json!({"width": 10, "height": 10})).unwrap();
+    for i in 1..=sc_core::dtf::MAX_DESIGNS {
+        s.execute("artboard.new", &json!({"x": 20.0 * i as f64, "y": 0, "width": 10, "height": 10})).unwrap();
+    }
+    let e = s.execute("screen.dtf", &json!({"artboards": "all", "sheetWidthMm": 100, "dpi": 25})).unwrap_err().to_string();
+    assert!(e.contains("`artboards` holds at most 200 designs and the document has 201"), "{e}");
+}
+
+#[test]
 fn gang_sheets_can_turn_designs_and_dcs_has_a_chosen_composite_and_managed_cmyk() {
     let mut s = Session::new();
     let decode = |f: &Value| vectorcraft_format::base64_decode(f["dataBase64"].as_str().unwrap()).unwrap();
