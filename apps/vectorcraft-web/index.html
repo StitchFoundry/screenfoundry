@@ -26,8 +26,13 @@
   <meta property="og:image" content="https://app.screenfoundry.app/og-image.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="ScreenFoundry with a new garment print job open on the canvas">
+  <meta name="twitter:title" content="ScreenFoundry">
+  <meta name="twitter:description" content="Screen-printing prepress: artwork in, one film per screen out. Free and open source.">
+  <meta name="twitter:image" content="https://app.screenfoundry.app/og-image.png">
   <meta name="twitter:card" content="summary_large_image">
   <link data-trunk rel="copy-file" href="og-image.png" />
+  <link data-trunk rel="copy-file" href="hero.webp" />
   <link data-trunk rel="rust" data-bin="vectorcraft-web" data-wasm-opt="z" data-weak-refs data-initializer="loader.js" />
   <!-- The service worker (cache-first for the content-hashed wasm/js), at the site root so its scope covers the app. -->
   <link data-trunk rel="copy-file" href="sw.js" />
@@ -46,14 +51,37 @@
       color: #b8b8b8; font: 14px system-ui, sans-serif; pointer-events: none; }
     #vectorcraft_loading progress { width: min(320px, 70vw); height: 8px; margin: 14px 0 8px; accent-color: #8ab4f8; }
     #vectorcraft_loading [data-mb] { font-size: 12px; opacity: .8; min-height: 1em; }
+    /* Static first paint: what the app is, before the wasm has downloaded (replaced when the app starts). */
+    #vectorcraft_loading .intro { max-width: 640px; padding: 0 20px; text-align: center; box-sizing: border-box; }
+    #vectorcraft_loading h1 { margin: 0 0 6px; font-size: clamp(22px, 5vw, 32px); color: #f5f5f5; }
+    #vectorcraft_loading .intro p { margin: 0 0 12px; line-height: 1.45; }
+    #vectorcraft_loading .intro img { width: 100%; height: auto; max-height: 38vh; object-fit: contain; border-radius: 8px; border: 1px solid #444; }
+    #vectorcraft_loading .alpha { display: inline-block; margin-left: 6px; padding: 1px 7px; border: 1px solid #ffb042; border-radius: 10px; color: #ffb042; font-size: 12px; vertical-align: middle; }
+    #vectorcraft_loading a { color: #8ab4f8; pointer-events: auto; }
+    #vectorcraft_loading a:focus-visible { outline: 2px solid #ffb042; outline-offset: 2px; }
+    @media (prefers-color-scheme: light) {
+      html, body { background: #f4f4f4; }
+      #vectorcraft_loading { color: #444; }
+      #vectorcraft_loading h1 { color: #1c1c1c; }
+      #vectorcraft_loading a { color: #1a56c4; }
+      #vectorcraft_loading .alpha { color: #8a4b00; border-color: #8a4b00; }
+      #vectorcraft_loading .intro img { border-color: #bbb; }
+    }
   </style>
 </head>
 <body>
   <canvas id="vectorcraft_canvas"></canvas>
   <div id="vectorcraft_loading" data-wasm-bytes="__WASM_BYTES__">
+    <div class="intro">
+      <h1>ScreenFoundry<span class="alpha">alpha</span></h1>
+      <p>Screen-printing prepress in your browser: artwork in, one film per screen out. Free and open source.</p>
+      <img src="hero.webp" width="900" height="642" alt="ScreenFoundry with a new garment print job open on the canvas">
+      <p><a href="https://github.com/StitchFoundry/screenfoundry">Source code and guide</a></p>
+    </div>
     <div data-text>Loading ScreenFoundry&hellip;</div>
     <progress></progress>
     <div data-mb></div>
   </div>
+  <noscript><p style="position:absolute;bottom:12px;left:0;right:0;text-align:center;color:#b8b8b8;font:14px system-ui,sans-serif">ScreenFoundry needs JavaScript and WebAssembly to run in the browser.</p></noscript>
 </body>
 </html>
