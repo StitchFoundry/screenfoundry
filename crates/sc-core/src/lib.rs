@@ -12,6 +12,7 @@
 //! * [`curve`] – a measured dot-gain curve and its inverse, for compensating the film.
 //! * [`halftone`] – amplitude-modulated screening (round, elliptical, line) at a screen angle.
 //! * [`marks`] – registration crosshairs.
+//! * [`nup`] – repeat a film in rows and columns on one sheet.
 //! * [`label`] – the ink name printed in the film margin.
 //! * [`dcs`] – DCS 2.0 files: a composite and one EPS per plate, single or multiple files.
 //! * [`dtf`] – direct-to-film files: mirrored colour art and a white layer.
@@ -44,6 +45,7 @@ pub mod jobsheet;
 pub mod label;
 pub mod marks;
 pub mod morph;
+pub mod nup;
 mod pdfout;
 pub mod profile;
 pub mod separate;
