@@ -37,6 +37,7 @@ commands:
   pdf-deps        verify immutable shared PDF writer and patched Krilla sources
   layers          enforce the crate dependency layering (plan/architecture.md §3)
   wasm            cargo check --target wasm32-unknown-unknown for the wasm-safe crates and the web app
+                  (skipped with a note when the target isn't installed; XTASK_REQUIRE_WASM=1 makes that an error)
   test            the workspace tests (cargo nextest when installed, else cargo test), then the doctests
   ci              fmt --check, clippy -D warnings, test, doctests, no-bundled-fonts, pdf-deps, assets, brands, cleanroom, cursors (warnings only), layers, wasm (stops at first failure)
   corpus [--download] [--affinity]
@@ -229,7 +230,19 @@ fn wasm_set() -> Result<Vec<String>, String> {
 
 /// One `cargo check` over the whole wasm set: the crates share one build, and `--keep-going`
 /// reports every crate that fails rather than only the first.
+///
+/// When the wasm32 target isn't installed the step prints "skipped" and succeeds, so a known gap in
+/// a developer or cloud-runner setup doesn't hide real failures. Set `XTASK_REQUIRE_WASM=1` to make
+/// a missing target an error (for the CI that must enforce it).
 fn cmd_wasm() -> Result<(), String> {
+    if !wasm_target_installed() {
+        let msg = "the wasm32-unknown-unknown target is not installed (rustup target add wasm32-unknown-unknown)";
+        if std::env::var_os("XTASK_REQUIRE_WASM").is_some_and(|v| !v.is_empty() && v != "0") {
+            return Err(format!("{msg}; XTASK_REQUIRE_WASM is set"));
+        }
+        eprintln!("wasm: target missing, skipped: {msg}");
+        return Ok(());
+    }
     let set = wasm_set()?;
     let mut c = cargo();
     c.args(["check", "--target", "wasm32-unknown-unknown", "--keep-going"]);
@@ -237,6 +250,22 @@ fn cmd_wasm() -> Result<(), String> {
         c.args(["-p", pkg]);
     }
     run(c, &format!("cargo check --target wasm32-unknown-unknown --keep-going ({} crates: {})", set.len(), set.join(", ")))
+}
+
+/// Whether the active toolchain has the wasm32 standard library.
+fn wasm_target_installed() -> bool {
+    let rustc = std::env::var("RUSTC").unwrap_or_else(|_| "rustc".into());
+    let Ok(out) = Command::new(rustc).args(["--print", "sysroot"]).output() else {
+        return true; // can't tell: let cargo report the real problem
+    };
+    if !out.status.success() {
+        return true;
+    }
+    sysroot_has_wasm(Path::new(String::from_utf8_lossy(&out.stdout).trim()))
+}
+
+fn sysroot_has_wasm(sysroot: &Path) -> bool {
+    sysroot.join("lib/rustlib/wasm32-unknown-unknown").is_dir()
 }
 
 /// Whether `cargo nextest` is installed.
@@ -368,4 +397,20 @@ fn cmd_i18n_report() -> Result<(), String> {
     let mut c = cargo();
     c.args(["test", "-p", "vectorcraft-ui-egui", "--lib", "--", "i18n::tests::untranslated_report", "--exact", "--nocapture"]);
     run(c, "cargo test -p vectorcraft-ui-egui --lib -- i18n::tests::untranslated_report --exact --nocapture")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sysroot_without_wasm_target_is_detected() {
+        let dir = std::env::temp_dir().join(format!("xtask-wasm-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("lib/rustlib/x86_64-unknown-linux-gnu")).unwrap();
+        assert!(!sysroot_has_wasm(&dir));
+        std::fs::create_dir_all(dir.join("lib/rustlib/wasm32-unknown-unknown")).unwrap();
+        assert!(sysroot_has_wasm(&dir));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }
