@@ -3,8 +3,11 @@
 //! and every copy keeps its registration marks). The grid is centred on the sheet.
 
 use crate::error::{Result, ScError, param};
-use crate::image::Bitmap1;
+use crate::image::{Bitmap1, MAX_PIXELS};
 use crate::marks::Rect;
+
+/// The most copies one sheet may hold (each copy is one rectangle in the layout).
+pub const MAX_COPIES: usize = 10_000;
 
 /// Rows, columns and the gap between neighbouring copies, in film pixels.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -15,10 +18,17 @@ pub struct NupSpec {
 }
 
 /// Where each copy of a `cell_w` x `cell_h` film goes on a `sheet_w` x `sheet_h` sheet, row by row.
-/// The grid is centred; an error if there are no rows or columns, or the grid does not fit.
+/// The grid is centred; an error if there are no rows or columns, more than [`MAX_COPIES`] copies,
+/// a sheet over [`MAX_PIXELS`], or the grid does not fit.
 pub fn nup_layout(sheet_w: usize, sheet_h: usize, cell_w: usize, cell_h: usize, spec: &NupSpec) -> Result<Vec<Rect>> {
     if spec.rows == 0 || spec.cols == 0 {
         return Err(param("rows/cols", "must be at least 1"));
+    }
+    if spec.rows.checked_mul(spec.cols).is_none_or(|n| n > MAX_COPIES) {
+        return Err(param("rows/cols", "at most 10000 copies per sheet"));
+    }
+    if sheet_w.checked_mul(sheet_h).is_none_or(|n| n > MAX_PIXELS) {
+        return Err(ScError::TooLarge { width: sheet_w, height: sheet_h, max: MAX_PIXELS });
     }
     if cell_w == 0 || cell_h == 0 {
         return Err(ScError::Empty);
@@ -32,7 +42,7 @@ pub fn nup_layout(sheet_w: usize, sheet_h: usize, cell_w: usize, cell_h: usize, 
         _ => return Err(ScError::NupDoesntFit),
     };
     let (x0, y0) = ((sheet_w - total_w) / 2, (sheet_h - total_h) / 2);
-    let mut out = Vec::with_capacity(spec.rows.saturating_mul(spec.cols).min(4096));
+    let mut out = Vec::with_capacity(spec.rows * spec.cols);
     for r in 0..spec.rows {
         for c in 0..spec.cols {
             out.push(Rect { x: x0 + c * (cell_w + spec.gap_px), y: y0 + r * (cell_h + spec.gap_px), width: cell_w, height: cell_h });
@@ -85,9 +95,26 @@ mod tests {
         assert_eq!(nup_layout(200, 69, 50, 30, &spec), Err(ScError::NupDoesntFit));
         assert!(nup_layout(170, 70, 50, 30, &spec).is_ok());
         let huge = NupSpec { rows: usize::MAX, cols: usize::MAX, gap_px: usize::MAX };
-        assert_eq!(nup_layout(200, 100, 50, 30, &huge), Err(ScError::NupDoesntFit));
+        assert!(nup_layout(200, 100, 50, 30, &huge).is_err());
+        let wide_gap = NupSpec { rows: 1, cols: 2, gap_px: usize::MAX };
+        assert_eq!(nup_layout(200, 100, 50, 30, &wide_gap), Err(ScError::NupDoesntFit));
         assert!(nup_layout(200, 100, 50, 30, &NupSpec { rows: 0, cols: 1, gap_px: 0 }).is_err());
         assert!(nup_layout(200, 100, 0, 30, &spec).is_err());
+    }
+
+    #[test]
+    fn caps_copies_and_sheet_size_before_allocating() {
+        // Tiny cells on a huge sheet used to pass every fit check and allocate one rect per copy.
+        let many = NupSpec { rows: 1_000_000, cols: 1_000_000, gap_px: 0 };
+        assert!(matches!(nup_layout(1_000_000, 1_000_000, 1, 1, &many), Err(ScError::Param { .. })));
+        let ok_count = NupSpec { rows: 100, cols: 100, gap_px: 0 };
+        assert_eq!(nup_layout(100, 100, 1, 1, &ok_count).unwrap().len(), MAX_COPIES);
+        let over = NupSpec { rows: 100, cols: 101, gap_px: 0 };
+        assert!(matches!(nup_layout(101, 100, 1, 1, &over), Err(ScError::Param { .. })));
+        let one = NupSpec { rows: 1, cols: 1, gap_px: 0 };
+        assert!(matches!(nup_layout(MAX_PIXELS + 1, 1, 1, 1, &one), Err(ScError::TooLarge { .. })));
+        assert!(matches!(nup_layout(usize::MAX, usize::MAX, 1, 1, &one), Err(ScError::TooLarge { .. })));
+        assert!(matches!(nup_film(&Bitmap1::new(1, 1).unwrap(), 1_000_000, 1_000_000, &many), Err(ScError::Param { .. })));
     }
 
     #[test]

@@ -32,3 +32,5 @@
 - 2026-11-29: issue #36 (slice): wording-only fixes (ROADMAP/README/parity title, stale getartcraft i18n rows). Rest of #36 remains.
 - 2026-11-30 nightly sweep: no needs-triage issues; history secret scan clean; cargo audit unchanged (#19, #98).
 - Filed #126 and fixed it here: `screen.dtf` with `artboards: "all"` now meets the 200-design cap before rendering any artboard.
+- 2026-12-21 nightly sweep: no needs-triage issues; full-history secret scan clean (6,520 commits, only test placeholders); cargo audit unchanged (#19, #98).
+- Filed #149 and fixed it here: N-up layout refuses more than 10,000 copies or a sheet over 100 MP before allocating (was an OOM abort).
