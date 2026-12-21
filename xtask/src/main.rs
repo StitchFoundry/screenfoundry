@@ -22,6 +22,7 @@ mod web_loading;
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 const USAGE: &str = "\
 usage: cargo xtask <command>
@@ -124,8 +125,16 @@ pub fn repo_files(root: &Path) -> Result<Vec<String>, String> {
 pub fn cargo() -> Command {
     let mut c = Command::new(std::env::var("CARGO").unwrap_or_else(|_| "cargo".into()));
     c.current_dir(root());
+    if NO_INCREMENTAL.load(Ordering::Relaxed) && std::env::var_os("CARGO_INCREMENTAL").is_none() {
+        c.env("CARGO_INCREMENTAL", "0");
+    }
     c
 }
+
+/// Set by `cargo xtask ci`: its cargo runs skip incremental compilation. A full CI run builds
+/// every profile once, and `target/debug/incremental` (about 12 GB) filled the cloud runner's
+/// disk before the later steps ran. A `CARGO_INCREMENTAL` the caller set still wins.
+static NO_INCREMENTAL: AtomicBool = AtomicBool::new(false);
 
 /// Prints `what` and runs `cmd`, which must exit successfully.
 fn run(mut cmd: Command, what: &str) -> Result<(), String> {
@@ -298,6 +307,7 @@ fn cmd_doctests() -> Result<(), String> {
 /// `cargo xtask ci`: each step in turn, stopping at the first that fails; the summary names the
 /// steps that passed and, after a failure, the one that failed and those skipped.
 fn cmd_ci() -> Result<(), String> {
+    NO_INCREMENTAL.store(true, Ordering::Relaxed);
     type Step = (&'static str, Box<dyn Fn() -> Result<(), String>>);
     let steps: Vec<Step> = vec![
         (
@@ -412,5 +422,21 @@ mod tests {
         std::fs::create_dir_all(dir.join("lib/rustlib/wasm32-unknown-unknown")).unwrap();
         assert!(sysroot_has_wasm(&dir));
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    fn incremental(c: &Command) -> Option<Option<String>> {
+        c.get_envs().find(|(k, _)| *k == "CARGO_INCREMENTAL").map(|(_, v)| v.map(|v| v.to_string_lossy().into_owned()))
+    }
+
+    #[test]
+    fn ci_turns_incremental_off_unless_the_caller_chose() {
+        if std::env::var_os("CARGO_INCREMENTAL").is_some() {
+            return; // the caller's choice wins; nothing to check
+        }
+        NO_INCREMENTAL.store(false, Ordering::Relaxed);
+        assert_eq!(incremental(&cargo()), None);
+        NO_INCREMENTAL.store(true, Ordering::Relaxed);
+        assert_eq!(incremental(&cargo()), Some(Some("0".to_string())));
+        NO_INCREMENTAL.store(false, Ordering::Relaxed);
     }
 }

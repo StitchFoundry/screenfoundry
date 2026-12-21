@@ -32,3 +32,4 @@
 - 2026-11-29: issue #36 (slice): wording-only fixes (ROADMAP/README/parity title, stale getartcraft i18n rows). Rest of #36 remains.
 - 2026-11-30 nightly sweep: no needs-triage issues; history secret scan clean; cargo audit unchanged (#19, #98).
 - Filed #126 and fixed it here: `screen.dtf` with `artboards: "all"` now meets the 200-design cap before rendering any artboard.
+- 2026-12-21: issue #80: `cargo xtask ci` sets `CARGO_INCREMENTAL=0` (caller value wins) so `target/debug/incremental` no longer fills the runner disk; unit test added. Needs a nightly run to confirm.
