@@ -34,3 +34,5 @@
 - Filed #126 and fixed it here: `screen.dtf` with `artboards: "all"` now meets the 200-design cap before rendering any artboard.
 - 2026-12-21 nightly sweep: no needs-triage issues; full-history secret scan clean (6,520 commits, only test placeholders); cargo audit unchanged (#19, #98).
 - Filed #149 and fixed it here: N-up layout refuses more than 10,000 copies or a sheet over 100 MP before allocating (was an OOM abort).
+- 2026-12-22: issue #97 (wording slice): Help › Check for Updates now says "ScreenFoundry", not "VectorCraft" (neither string had a catalog row). Signature/hash, 24h limit and Settings switch live in craft-libs: not checked.
+- 2026-12-22 nightly queue: #81, #92, #106 were already done on main; labelled claude-done.

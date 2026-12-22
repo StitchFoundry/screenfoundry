@@ -14,6 +14,16 @@ use craft_update::updater::{Action, Status, Updater};
 pub const APP: craft_update::App =
     craft_update::App::new("screenfoundry", "ScreenFoundry", "Screen-printing prepress", "StitchFoundry/screenfoundry");
 
+/// The answer to Help ▸ Check for Updates when there is nothing newer.
+#[cfg(not(target_arch = "wasm32"))]
+fn up_to_date_message() -> String {
+    tl!("ScreenFoundry {version} is currently the newest version available.").replace("{version}", env!("CARGO_PKG_VERSION"))
+}
+
+fn window_title() -> &'static str {
+    tl!("ScreenFoundry Updates")
+}
+
 pub(crate) struct Runtime {
     #[cfg(not(target_arch = "wasm32"))]
     updater: Updater,
@@ -102,16 +112,14 @@ pub(crate) fn show(app: &mut VectorcraftApp, ctx: &egui::Context) {
         (rt.manual_window_open, rt.status_message) = match rt.updater.status() {
             Status::Idle => (false, None),
             Status::Checking => (true, Some(tl!("Checking for updates…").to_string())),
-            Status::UpToDate => {
-                (true, Some(tl!("VectorCraft {version} is currently the newest version available.").replace("{version}", env!("CARGO_PKG_VERSION"))))
-            }
+            Status::UpToDate => (true, Some(up_to_date_message())),
             Status::Failed(e) => (true, Some(tl!("Could not check for updates:\n{error}").replace("{error}", e))),
         };
     }
 
     if app.updates_rt.manual_window_open {
         let mut open = true;
-        egui::Window::new(tl!("VectorCraft Updates"))
+        egui::Window::new(window_title())
             .open(&mut open)
             .collapsible(false)
             .resizable(false)
@@ -150,6 +158,14 @@ mod tests {
         assert_eq!(APP.repo, "StitchFoundry/screenfoundry");
         assert_eq!(APP.releases_url(), "https://github.com/StitchFoundry/screenfoundry/releases");
         assert!(!APP.repo.contains("vectorcraft") && APP.stems().all(|s| s == "screenfoundry"));
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn update_window_names_screenfoundry() {
+        for text in [window_title().to_string(), up_to_date_message()] {
+            assert!(text.contains("ScreenFoundry") && !text.contains("VectorCraft"), "{text}");
+        }
     }
 
     #[test]
