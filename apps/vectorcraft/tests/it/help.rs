@@ -55,7 +55,9 @@ fn prints_usage(args: &[&str], env: &[(&str, &str)]) {
     assert!(out.status.success(), "{args:?}: {}", String::from_utf8_lossy(&out.stderr));
     assert!(out.stderr.is_empty(), "{args:?}: {}", String::from_utf8_lossy(&out.stderr));
     assert!(stdout.starts_with("Usage: screenfoundry "), "{args:?}: {stdout}");
-    for flag in ["--control", "--control-allow-output", "--automation-read-root", "--automation-write-root", "--in-window-menus", "--version", "--help"] {
+    for flag in
+        ["--control", "--control-allow-output", "--automation-read-root", "--automation-write-root", "--in-window-menus", "--version", "--help"]
+    {
         assert!(stdout.contains(flag), "{args:?}: usage doesn't mention {flag}: {stdout}");
     }
     // Headless work is the CLI's: the usage says where to go.

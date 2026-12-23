@@ -30,7 +30,8 @@ impl PrintService for SystemPrint {
 }
 
 /// What a control session says instead of printing.
-const REFUSED: &str = "printing is off while the control port is open: start with --control-allow-output to allow it (saving a PDF or PostScript file still works)";
+const REFUSED: &str =
+    "printing is off while the control port is open: start with --control-allow-output to allow it (saving a PDF or PostScript file still works)";
 
 /// The app's print service. With the control port open, a script or an assistant can reach every
 /// way of printing (commands, the dialog's button, synthetic clicks), so nothing is sent to a
