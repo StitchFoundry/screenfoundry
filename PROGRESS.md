@@ -36,3 +36,4 @@
 - Filed #149 and fixed it here: N-up layout refuses more than 10,000 copies or a sheet over 100 MP before allocating (was an OOM abort).
 - 2026-12-22: issue #97 (wording slice): Help › Check for Updates now says "ScreenFoundry", not "VectorCraft" (neither string had a catalog row). Signature/hash, 24h limit and Settings switch live in craft-libs: not checked.
 - 2026-12-22 nightly queue: #81, #92, #106 were already done on main; labelled claude-done.
+- 2026-12-23: issue #114 (control port): the port was already here from VectorCraft; added `SCREENFOUNDRY_CONTROL_PORT`, refused printing without `--control-allow-output`, and `packaging/control-smoke.sh` (43 panels, run under Xvfb). Request lines stay capped at 4 MiB, not the issue's 1 MiB. `cargo xtask ci` all 13 steps green.

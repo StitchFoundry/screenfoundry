@@ -76,12 +76,15 @@ impl ControlArg {
     }
 }
 
-/// `VECTORCRAFT_CONTROL_PORT`, for when `--control` isn't given: unset or empty is no control
+/// The control port variables, the first one set winning (the second is VectorCraft's old name).
+pub const CONTROL_PORT_VARS: [&str; 2] = ["SCREENFOUNDRY_CONTROL_PORT", "VECTORCRAFT_CONTROL_PORT"];
+
+/// The [`CONTROL_PORT_VARS`], for when `--control` isn't given: unset or empty is no control
 /// channel, anything else must be a port.
-pub fn env_control_port(value: Option<OsString>) -> Result<Option<u16>, String> {
-    match value {
-        Some(v) if !v.is_empty() => port("VECTORCRAFT_CONTROL_PORT", Some(&v.to_string_lossy())).map(Some),
-        _ => Ok(None),
+pub fn env_control_port(var: impl Fn(&str) -> Option<OsString>) -> Result<Option<u16>, String> {
+    match CONTROL_PORT_VARS.iter().find_map(|&name| var(name).filter(|v| !v.is_empty()).map(|v| (name, v))) {
+        Some((name, v)) => port(name, Some(&v.to_string_lossy())).map(Some),
+        None => Ok(None),
     }
 }
 
@@ -183,16 +186,25 @@ mod tests {
 
     #[test]
     fn control_port_variable_is_a_port_or_unset() {
-        assert_eq!(env_control_port(None), Ok(None));
-        assert_eq!(env_control_port(Some("".into())), Ok(None));
-        assert_eq!(env_control_port(Some("7979".into())), Ok(Some(7979)));
-        let need = "VECTORCRAFT_CONTROL_PORT needs a port number from 1 to 65535";
-        assert_eq!(env_control_port(Some("abc".into())), Err(format!("{need}, not `abc`")));
-        assert_eq!(env_control_port(Some("0".into())), Err(format!("{need}, not `0`")));
+        let [new, old] = CONTROL_PORT_VARS;
+        let read = |name: &'static str, value: OsString| env_control_port(move |n| (n == name).then(|| value.clone()));
+        assert_eq!(env_control_port(|_| None), Ok(None));
+        for name in [new, old] {
+            assert_eq!(read(name, "".into()), Ok(None));
+            assert_eq!(read(name, "7979".into()), Ok(Some(7979)));
+            let need = format!("{name} needs a port number from 1 to 65535");
+            for bad in ["abc", "0", "65536"] {
+                assert_eq!(read(name, bad.into()), Err(format!("{need}, not `{bad}`")));
+            }
+        }
+        // Both set: ScreenFoundry's wins; an empty one doesn't hide the other.
+        assert_eq!(env_control_port(|n| Some(if n == new { "1" } else { "2" }.into())), Ok(Some(1)));
+        assert_eq!(env_control_port(|n| Some(if n == new { "" } else { "2" }.into())), Ok(Some(2)));
         #[cfg(unix)]
         {
             use std::os::unix::ffi::OsStringExt;
-            assert_eq!(env_control_port(Some(OsString::from_vec(vec![0x39, 0xff]))), Err(format!("{need}, not `9\u{fffd}`")));
+            let need = format!("{new} needs a port number from 1 to 65535");
+            assert_eq!(read(new, OsString::from_vec(vec![0x39, 0xff])), Err(format!("{need}, not `9\u{fffd}`")));
         }
     }
 }

@@ -1,10 +1,11 @@
 # Control protocol
 
-> **Last updated:** 2026-10-25 · **Change:** brush library panels (`window.brushLibrary`, `window.brushLibrary.other`, `ui.saveBrushLibrary`); previously: Transform Each opens on the values it was last confirmed with; its Copy button confirms with `copy: true` (#1732); previously: panel docking on craft-ui's layout: `ui.docking`, the parameters of `window.panel.float` and `window.panel.dock`; previously: `ui.screenshot`'s 64 MiB inline-PNG cap and its path-plus-data downgrade; symbol library panels (`window.symbolLibrary`, `window.symbolLibrary.other`, `ui.saveSymbolLibrary`); synthetic input budgets (#1709); bounded transport waits (#1726).
+> **Last updated:** 2026-12-23 · **Change:** `SCREENFOUNDRY_CONTROL_PORT`; printing refused without `--control-allow-output`; previously: brush library panels (`window.brushLibrary`, `window.brushLibrary.other`, `ui.saveBrushLibrary`); previously: Transform Each opens on the values it was last confirmed with; its Copy button confirms with `copy: true` (#1732); previously: panel docking on craft-ui's layout: `ui.docking`, the parameters of `window.panel.float` and `window.panel.dock`; previously: `ui.screenshot`'s 64 MiB inline-PNG cap and its path-plus-data downgrade; symbol library panels (`window.symbolLibrary`, `window.symbolLibrary.other`, `ui.saveSymbolLibrary`); synthetic input budgets (#1709); bounded transport waits (#1726).
 
 `screenfoundry --control <port>` listens on `127.0.0.1:<port>` (loopback only). The port must be a number
 from 1 to 65535 (`--control=<port>` works too), given once; otherwise the app prints an error and exits
-before it starts. One JSON request per line:
+before it starts. Without `--control`, `SCREENFOUNDRY_CONTROL_PORT` gives the port (the old
+`VECTORCRAFT_CONTROL_PORT` still works when that one is unset). One JSON request per line:
 `{"id": 1, "method": "ui.inspect", "params": {}}` → `{"id": 1, "ok": true, "result": {...}}` or `{"id":1,"ok":false,"error":"..."}`.
 
 Set `VECTORCRAFT_CONFIG_DIR` to a dedicated directory for an isolated native test profile. Preferences,
@@ -32,6 +33,18 @@ that stalls gets the usual error line first);
 persistent clients can send further requests within these bounds, or reconnect after idle expiration.
 These transport budgets are separate from the existing 60-second command-processing wait.
 Transport: `apps/vectorcraft/src/control_server.rs`.
+
+## Printing
+
+While the control port is open, nothing is sent to a printer: `file.print` without `toFile` or a
+`path`, the Print dialog's button and `print.printerSetup` answer with an error, however they are
+reached, the person's own clicks included. Saving a PDF or PostScript file and `print.printers` still
+work. Start with `--control-allow-output` to allow printing.
+
+## Smoke test
+
+`packaging/control-smoke.sh <port> <dir>` (bash) drives an app already started with `--control <port>`:
+it draws a shape, opens each panel and saves a screenshot of the window to `<dir>`.
 
 ## Synthetic input budgets
 

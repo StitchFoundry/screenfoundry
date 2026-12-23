@@ -12,6 +12,7 @@ fn rejects(args: &[&str], message: &str) {
 fn rejects_with_env(args: &[&str], env: &[(&str, &str)], message: &str) {
     let mut child = Command::new(BIN)
         .args(args)
+        .env_remove("SCREENFOUNDRY_CONTROL_PORT")
         .env_remove("VECTORCRAFT_CONTROL_PORT")
         .env_remove("VECTORCRAFT_AUTOMATION_READ_ROOT")
         .env_remove("VECTORCRAFT_AUTOMATION_WRITE_ROOT")

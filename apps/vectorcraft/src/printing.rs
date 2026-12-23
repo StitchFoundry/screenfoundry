@@ -29,6 +29,50 @@ impl PrintService for SystemPrint {
     }
 }
 
+/// What a control session says instead of printing.
+const REFUSED: &str =
+    "printing is off while the control port is open: start with --control-allow-output to allow it (saving a PDF or PostScript file still works)";
+
+/// The app's print service. With the control port open, a script or an assistant can reach every
+/// way of printing (commands, the dialog's button, synthetic clicks), so nothing is sent to a
+/// printer unless `--control-allow-output` was given.
+pub fn service(control: bool, allow_output: bool) -> Box<dyn PrintService> {
+    if control && !allow_output { Box::new(RefusedPrint) } else { Box::new(SystemPrint) }
+}
+
+/// Lists the printers, sends nothing and opens no printer settings.
+struct RefusedPrint;
+impl PrintService for RefusedPrint {
+    fn printers(&mut self) -> Vec<Printer> {
+        system::printers()
+    }
+    fn print(&mut self, _job: &PrintJob) -> Result<String, String> {
+        Err(REFUSED.into())
+    }
+    fn setup(&mut self, _printer: Option<&str>) -> Result<(), String> {
+        Err(REFUSED.into())
+    }
+}
+
+#[cfg(test)]
+mod output_tests {
+    use super::*;
+
+    #[test]
+    fn a_control_session_refuses_the_printer_unless_allowed() {
+        let mut refused = service(true, false);
+        let job = PrintJob { printer: None, title: "t", pdf: b"%PDF" };
+        assert_eq!(refused.print(&job), Err(REFUSED.into()));
+        assert_eq!(refused.setup(None), Err(REFUSED.into()));
+        // No background submitter to slip a job past `print`.
+        assert!(refused.shared_print().is_none());
+        assert!(!refused.has_setup());
+        // Allowed, or no control port: the system's service (never called here: it would print).
+        assert!(service(true, true).shared_print().is_some());
+        assert!(service(false, false).shared_print().is_some());
+    }
+}
+
 mod system {
     use super::{Command, PrintJob, Printer};
     pub fn printers() -> Vec<Printer> {
