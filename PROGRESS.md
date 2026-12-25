@@ -38,3 +38,5 @@
 - 2026-12-22 nightly queue: #81, #92, #106 were already done on main; labelled claude-done.
 - 2026-12-24 nightly maintenance: queue empty; `cargo xtask ci` all green including wasm. Added `engine/src/tests/screen_input.rs` (broken, oversize and 1 px images and dpi limits across the `screen.*` commands that read one). Tests only.
   Proposed #157 (stale films in a reused folder), #158 (customer proof export), #159 (guide command table).
+- 2026-12-25 nightly maintenance: queue empty; clippy failed on Rust 1.100.1 (`chunks_exact_to_as_chunks`, 5 sites; CI pins 1.97.0). Fixed with `as_chunks`; `cargo xtask ci` all 13 steps pass (11,259 tests).
+  sc-core and screen tests stable over 3 runs. Proposed: late `jobSheet` check, silently replaced ink `mesh`, toolchain pin drift.

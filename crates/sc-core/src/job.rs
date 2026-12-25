@@ -416,7 +416,7 @@ mod tests {
     #[test]
     fn simulated_process_underbase_covers_the_opaque_area_only() {
         let mut d = half_and_half().data().to_vec();
-        for px in d.chunks_exact_mut(4).take(120 * 20) {
+        for px in d.as_chunks_mut::<4>().0.iter_mut().take(120 * 20) {
             px[3] = 0; // the top 20 rows are background
         }
         let img = Rgba8::new(120, 120, d).unwrap();

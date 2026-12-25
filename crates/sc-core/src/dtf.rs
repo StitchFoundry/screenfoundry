@@ -42,7 +42,7 @@ fn mirrored(img: &Rgba8) -> Result<Rgba8> {
     let (w, h) = (img.width(), img.height());
     let mut out = Vec::with_capacity(img.data().len());
     for row in img.data().chunks_exact(w * 4) {
-        for px in row.chunks_exact(4).rev() {
+        for px in row.as_chunks::<4>().0.iter().rev() {
             out.extend_from_slice(px);
         }
     }
@@ -103,7 +103,7 @@ pub struct Placement {
 fn rotated_cw(img: &Rgba8) -> Result<Rgba8> {
     let (w, h) = (img.width(), img.height());
     let mut out = vec![0u8; img.data().len()];
-    for (i, px) in img.data().chunks_exact(4).enumerate() {
+    for (i, px) in img.data().as_chunks::<4>().0.iter().enumerate() {
         let (x, y) = (i % w, i / w);
         let at = (x * h + (h - 1 - y)) * 4;
         if let Some(dst) = out.get_mut(at..at + 4) {

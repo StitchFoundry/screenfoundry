@@ -476,7 +476,7 @@ fn rasterize(r: &mut Renderer, plate: &PathData, region: Rect, scale: f64, (w, h
     let view = vectorcraft_geom::Affine::scale(scale) * vectorcraft_geom::Affine::translate((-region.x0, -region.y0));
     let opts = RenderOptions { background: None, artboards: false, skip_templates: true, anti_alias: AntiAlias::None, ..Default::default() };
     let img = r.render(&doc, w, h, view, &opts);
-    let bits: Vec<bool> = img.pixels.chunks_exact(4).map(|px| px.get(3).copied().unwrap_or(0) >= 128).collect();
+    let bits: Vec<bool> = img.pixels.as_chunks::<4>().0.iter().map(|px| px.get(3).copied().unwrap_or(0) >= 128).collect();
     Bitmap1::from_bits(w as usize, h as usize, bits).map_err(sc(C))
 }
 
