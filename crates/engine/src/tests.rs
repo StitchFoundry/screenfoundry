@@ -135,6 +135,7 @@ mod save;
 mod saveoptions;
 mod scalestrokes;
 mod screen;
+mod screen_export;
 mod screen_input;
 mod scripts;
 mod select_ids_first;
