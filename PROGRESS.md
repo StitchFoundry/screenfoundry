@@ -40,3 +40,5 @@
   Proposed #157 (stale films in a reused folder), #158 (customer proof export), #159 (guide command table).
 - 2026-12-25 nightly maintenance: queue empty; clippy failed on Rust 1.100.1 (`chunks_exact_to_as_chunks`, 5 sites; CI pins 1.97.0). Fixed with `as_chunks`; `cargo xtask ci` all 13 steps pass (11,259 tests).
   sc-core and screen tests stable over 3 runs. Proposed: late `jobSheet` check, silently replaced ink `mesh`, toolchain pin drift.
+- 2026-12-26 nightly maintenance: queue empty; `cargo xtask ci` all steps pass; screen and sc-core tests stable over 3 runs. Added `engine/src/tests/screen_export.rs`
+  (hostile, duplicate and overlong ink/DCS names keep every output inside the chosen folder, one file each). Tests only.
