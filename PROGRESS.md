@@ -42,3 +42,5 @@
   sc-core and screen tests stable over 3 runs. Proposed: late `jobSheet` check, silently replaced ink `mesh`, toolchain pin drift.
 - 2026-12-26 nightly maintenance: queue empty; `cargo xtask ci` all steps pass; screen and sc-core tests stable over 3 runs. Added `engine/src/tests/screen_export.rs`
   (hostile, duplicate and overlong ink/DCS names keep every output inside the chosen folder, one file each). Tests only.
+- 2026-12-31 nightly maintenance: queue empty; `cargo xtask ci` all steps pass (11,262 tests; wasm re-checked after installing the target); screen and sc-core tests stable over 3 runs.
+  Added `engine/src/tests/screen_match.rs` (limits and edges of `screen.matchInks`, `advice`, `inkLibrary`). Filed: an ink with no `color` silently becomes black.
