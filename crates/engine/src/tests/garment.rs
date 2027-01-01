@@ -140,3 +140,55 @@ fn the_choices_are_listed_for_the_picker() {
     assert!(shirt["outline"]["body"].as_array().unwrap().len() > 8);
     assert!(r["swatches"].as_array().unwrap().iter().any(|s| s["name"] == "Black" && s["underbase"] == true));
 }
+
+#[test]
+fn custom_print_areas_take_the_limits_and_refuse_anything_past_them() {
+    for side in [0.5, 100.0] {
+        let mut s = Session::new();
+        let r = s.execute("screen.newJob", &json!({"garment": "other", "widthIn": side, "heightIn": side})).unwrap();
+        assert_eq!(r["areaIn"], json!([side, side]));
+        let a = s.doc().unwrap().doc.artboards[0].rect;
+        assert_eq!((a.width(), a.height()), (side * 72.0, side * 72.0));
+    }
+    for value in [json!(0.4999), json!(100.001), json!(-4), json!("4"), json!(true), json!([4])] {
+        for key in ["widthIn", "heightIn"] {
+            let mut p = json!({"garment": "tshirt"});
+            p[key] = value.clone();
+            let mut s = Session::new();
+            assert!(s.execute("screen.newJob", &p).is_err(), "{p}");
+            assert!(s.doc().is_err(), "a refused job must not open a document: {p}");
+        }
+    }
+    // null means "not given", and a swatch name may be typed loosely.
+    let r = Session::new().execute("screen.newJob", &json!({"garment": "tshirt", "widthIn": null, "color": " navy ", "name": "   "})).unwrap();
+    assert_eq!(r["color"], json!("#192346"));
+}
+
+#[test]
+fn a_dark_garment_does_not_force_an_underbase_on_an_image_from_elsewhere() {
+    let img = image::RgbaImage::from_pixel(8, 8, image::Rgba([250, 220, 20, 255]));
+    let mut png = Vec::new();
+    image::DynamicImage::ImageRgba8(img).write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png).unwrap();
+    let mut s = job("tshirt", "Black", "fullFront");
+    let p = json!({"dpi": 50, "inks": [{"color": "#fadc14"}], "source": {"dataBase64": vectorcraft_format::base64_encode(&png)}});
+    assert_eq!(roles(&s.execute("screen.separate", &p).unwrap()), ["color"]);
+    // Naming the document, or passing null, is the same as giving nothing.
+    rect(&mut s, 36.0, 36.0, 200.0, 200.0, "#fadc14");
+    for p in [json!({"dpi": 50, "source": "document"}), json!({"dpi": 50, "source": null}), json!({"dpi": 50, "underbase": null})] {
+        assert_eq!(roles(&s.execute("screen.separate", &p).unwrap()), ["underbase", "color"], "{p}");
+    }
+}
+
+#[test]
+fn the_print_area_check_sees_every_edge() {
+    let inside = |x: f64, y: f64| {
+        let mut s = job("tshirt", "White", "leftChest");
+        rect(&mut s, x, y, 100.0, 100.0, "#cc0000");
+        s.execute("screen.printAreaCheck", &json!({})).unwrap()["inside"] == true
+    };
+    // The 4 in area is 288 pt: art touching an edge fits, one point past it does not.
+    assert!(inside(0.0, 0.0) && inside(188.0, 188.0));
+    for (x, y) in [(-1.0, 50.0), (50.0, -1.0), (189.0, 50.0), (50.0, 189.0)] {
+        assert!(!inside(x, y), "{x},{y}");
+    }
+}
