@@ -56,7 +56,8 @@ pub fn compensate_gain(tone: f64, gain: f64) -> f64 {
     let k = 4.0 * gain;
     // Solves k·f² − (1 + k)·f + tone = 0 for the root in 0..1.
     let d = ((1.0 + k).powi(2) - 4.0 * k * tone).max(0.0);
-    ((1.0 + k - d.sqrt()) / (2.0 * k)).clamp(0.0, 1.0)
+    // Rationalize the smaller root to avoid subtracting nearly equal values for tiny gains.
+    ((2.0 * tone) / (1.0 + k + d.sqrt())).clamp(0.0, 1.0)
 }
 
 impl Default for HalftoneOptions {
@@ -130,7 +131,7 @@ pub fn halftone(plate: &Gray8, o: &HalftoneOptions) -> Result<Bitmap1> {
             let tone = film_tone.get(usize::from(plate.data().get(y * w + x).copied().unwrap_or(0))).copied().unwrap_or(0.0);
             let on = if tone < o.min_dot.max(1.0 / 255.0) {
                 false
-            } else if tone > o.max_dot {
+            } else if tone == 1.0 || tone > o.max_dot {
                 true
             } else {
                 let (px, py) = (x as f64 + 0.5, y as f64 + 0.5);
@@ -180,6 +181,18 @@ mod tests {
         assert_eq!(halftone(&low, &HalftoneOptions::default()).unwrap().coverage(), 0.0);
         let high = Gray8::filled(50, 50, 247).unwrap();
         assert_eq!(halftone(&high, &HalftoneOptions::default()).unwrap().coverage(), 1.0);
+    }
+
+    #[test]
+    fn full_coverage_stays_solid_when_a_pixel_lands_at_the_spot_maximum() {
+        // At 300 dpi and 40 lpi the period is 7.5 pixels. The centre of pixel (7, 7)
+        // lands at a cell corner, above the largest sampled rank for every shape.
+        let full = Gray8::filled(15, 15, 255).unwrap();
+        for shape in [DotShape::Round, DotShape::Ellipse, DotShape::Line] {
+            let o = HalftoneOptions { dpi: 300.0, lpi: 40.0, ..opts(shape, 0.0) };
+            let film = halftone(&full, &o).unwrap();
+            assert!(film.bits().iter().all(|&on| on), "{shape:?} left a hole in a solid");
+        }
     }
 
     #[test]
@@ -239,6 +252,18 @@ mod tests {
         // 20% gain: a 70% tone needs a 50% dot.
         assert!((compensate_gain(0.7, 0.2) - 0.5).abs() < 1e-9);
         assert_eq!(compensate_gain(0.3, 0.0), 0.3);
+    }
+
+    #[test]
+    fn tiny_positive_dot_gain_keeps_the_tone_ramp() {
+        for gain in [1e-20, 1e-16, 1e-12, 1e-8] {
+            for value in 1..255 {
+                let tone = f64::from(value) / 255.0;
+                let film = compensate_gain(tone, gain);
+                let printed = film + 4.0 * gain * film * (1.0 - film);
+                assert!((printed - tone).abs() < 1e-12, "gain {gain} tone {tone} gave {printed}");
+            }
+        }
     }
 
     #[test]
