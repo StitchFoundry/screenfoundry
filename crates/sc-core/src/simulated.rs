@@ -159,7 +159,7 @@ pub fn simulated_plates(img: &Rgba8, inks: &[[u8; 3]], base: [u8; 3], ink_limit:
         .len()
         > EXACT_COLORS;
     for (i, p) in img.pixels().enumerate() {
-        if p[3] < ALPHA_CUTOFF {
+        if p[3] < ALPHA_CUTOFF || [p[0], p[1], p[2]] == base {
             continue;
         }
         let rgb = if coarse { [p[0] & 0xfc | 2, p[1] & 0xfc | 2, p[2] & 0xfc | 2] } else { [p[0], p[1], p[2]] };
@@ -261,6 +261,22 @@ mod tests {
             assert!(s.iter().all(|&v| (-1e-9..=1.0 + 1e-9).contains(&v)), "{s:?}");
             assert!((s.iter().sum::<f64>() - 1.0).abs() < 1e-9, "{s:?}");
         }
+    }
+
+    #[test]
+    fn the_base_still_takes_no_ink_when_colours_are_rounded() {
+        let (w, h) = (513, 512);
+        assert!(w * h - 2 > EXACT_COLORS);
+        let mut d = Vec::with_capacity(w * h * 4);
+        for n in 0..(w * h - 2) {
+            let [r, g, b, ..] = n.to_le_bytes();
+            d.extend_from_slice(&[r, g, b, 255]);
+        }
+        d.extend_from_slice(&[254, 254, 254, 255, 255, 255, 255, 255]);
+        let img = Rgba8::new(w, h, d).unwrap();
+        let plates = simulated_plates(&img, &[[0, 0, 0]], WHITE, 1.0).unwrap();
+        assert!(plates[0].data()[w * h - 2] > 0, "near-white still has tone");
+        assert_eq!(plates[0].data()[w * h - 1], 0, "white paper takes no ink");
     }
 
     #[test]
