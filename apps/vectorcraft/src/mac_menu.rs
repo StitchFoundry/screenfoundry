@@ -124,7 +124,7 @@ impl MacMenu {
         observe_tracking(ctx);
         let (tx, rx) = channel();
         let repaint = ctx.clone();
-        MenuEvent::set_event_handler(Some(move |e: MenuEvent| {
+        MenuEvent::set_event_handler(Some(std::sync::Arc::new(move |e: MenuEvent| {
             // AppKit calls this on the main thread, from the event that chose the item: a key
             // equivalent is a key-down, a click a mouse-up (or ↩ inside the open menu).
             let event = MainThreadMarker::new().and_then(|mtm| NSApplication::sharedApplication(mtm).currentEvent());
@@ -136,7 +136,7 @@ impl MacMenu {
             let _ = tx.send(Chosen { id: e.id.0, key, mods });
             // Wake egui, so the item runs now rather than on the next mouse move.
             repaint.request_repaint();
-        }));
+        })));
         MacMenu { menu: None, entries: Vec::new(), rx, structure: 0, pending: None }
     }
 
