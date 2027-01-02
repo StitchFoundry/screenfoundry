@@ -448,6 +448,8 @@ fn dcs_output(cmd: &str, p: &Value, films: &[Film], dpi: f64, dir: Option<&str>)
 /// Marks and mirroring, then the DCS file when asked, then the film files: what every film
 /// command ends with. Returns the film entries and the DCS entry.
 fn finish_films(cmd: &str, p: &Value, films: Vec<Film>, dpi: f64, marks: bool, fmt: FilmFormat) -> Result<(Vec<Value>, Option<Value>)> {
+    // A bad `jobSheet` is refused before anything is written: the sheet itself comes after the films.
+    job_sheet_options(cmd, p)?;
     let (films, coverage) = prepare_films(cmd, p, films, dpi, marks)?;
     let dcs = dcs_output(cmd, p, &films, dpi, dir_param(p))?;
     Ok((emit(cmd, films, &coverage, dpi, fmt, dir_param(p))?, dcs))
@@ -529,15 +531,20 @@ fn snap_inks(cmd: &str, p: &Value, rgbs: &mut [[u8; 3]], names: &mut [Option<Str
     Ok(())
 }
 
+/// The options of `jobSheet` (`true` or `{title?, notes?}`), or None when no sheet is asked for.
+fn job_sheet_options(cmd: &str, p: &Value) -> Result<Option<Value>> {
+    match p.get("jobSheet") {
+        None | Some(Value::Null | Value::Bool(false)) => Ok(None),
+        Some(Value::Bool(true)) => Ok(Some(json!({}))),
+        Some(o @ Value::Object(_)) => Ok(Some(o.clone())),
+        Some(_) => Err(bad(cmd, "`jobSheet` is true or {title?, notes?}")),
+    }
+}
+
 /// The job sheet when `jobSheet` is given (`true` or `{title?, notes?}`): a PDF listing the screens
 /// and the advice, written as `job-sheet.pdf` under `dir` or returned as base64.
 fn job_sheet(cmd: &str, p: &Value, dpi: f64, films: &[Value], advice: &[String], dir: Option<&str>) -> Result<Option<Value>> {
-    let opts = match p.get("jobSheet") {
-        None | Some(Value::Null | Value::Bool(false)) => return Ok(None),
-        Some(Value::Bool(true)) => json!({}),
-        Some(o @ Value::Object(_)) => o.clone(),
-        Some(_) => return Err(bad(cmd, "`jobSheet` is true or {title?, notes?}")),
-    };
+    let Some(opts) = job_sheet_options(cmd, p)? else { return Ok(None) };
     let text = |k: &str| opts.get(k).and_then(Value::as_str).map(str::trim).unwrap_or_default().chars().take(600).collect::<String>();
     let size = |k: &str| films.first().and_then(|f| f[k].as_u64()).unwrap_or(0) as usize;
     let rows = films

@@ -227,6 +227,37 @@ fn bad_input_is_an_error_and_changes_nothing() {
 }
 
 #[test]
+fn a_bad_job_sheet_is_refused_before_any_film_is_written() {
+    let mut s = session();
+    let root = vectorcraft_testkit::temp_dir("screen-bad-job-sheet");
+    for (cmd, params) in [
+        ("screen.separate", json!({"dpi": 100, "inks": inks()})),
+        ("screen.separate", json!({"dpi": 100, "inks": inks(), "dcs": "multiple"})),
+        ("screen.simulate", json!({"dpi": 200, "lpi": 40, "inks": inks()})),
+        ("screen.index", json!({"dpi": 100, "inks": inks()})),
+        ("screen.halftone", json!({"dpi": 200, "lpi": 40, "ink": NAVY})),
+        ("screen.separateVector", json!({"dpi": 100, "inks": inks()})),
+        ("screen.testPage", json!({"dpi": 200})),
+    ] {
+        for sheet in [json!(5), json!("yes"), json!([])] {
+            let dir = root.join("job");
+            let mut p = params.clone();
+            p["dir"] = json!(dir.to_string_lossy());
+            p["jobSheet"] = sheet.clone();
+            let e = s.execute(cmd, &p).unwrap_err();
+            assert!(e.to_string().contains("jobSheet"), "{cmd} {sheet}: {e}");
+            assert!(!dir.exists(), "{cmd} {sheet}: a refused job leaves nothing behind");
+            // The same job with a good value does write there, so the check above means something.
+            p["jobSheet"] = json!(true);
+            s.execute(cmd, &p).unwrap();
+            assert!(dir.join("job-sheet.pdf").exists(), "{cmd}: the sheet is written");
+            std::fs::remove_dir_all(&dir).unwrap();
+        }
+    }
+    let _ = std::fs::remove_dir_all(root);
+}
+
+#[test]
 fn films_come_as_one_bit_png_or_tiff_with_their_resolution() {
     let mut s = session();
     let dir = vectorcraft_testkit::temp_dir("screen-formats");
