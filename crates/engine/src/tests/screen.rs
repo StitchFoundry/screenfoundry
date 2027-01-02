@@ -1583,3 +1583,49 @@ fn vector_dots_at_a_low_resolution_get_a_coarser_screen_instead_of_an_error() {
     let ok = s.execute("screen.separateVector", &json!({"dpi": 300})).unwrap();
     assert!(!ok["notes"].as_array().unwrap().iter().any(|n| n.as_str().unwrap().contains("lowered")));
 }
+
+#[test]
+fn vector_separation_hides_clip_group_art_when_its_clipping_path_has_no_outline() {
+    // The renderer hides the contents of a clip group when the first child has no clipping outline
+    // (a guide, an empty group, a symbol instance...). Vector separation must agree instead of
+    // emitting the contents unclipped.
+    for unusable in ["empty group", "guide"] {
+        let mut s = Session::new();
+        s.execute("file.new", &json!({"width": 200, "height": 100})).unwrap();
+        shape(&mut s, (0.0, 0.0, 20.0, 100.0), NAVY);
+        let art = shape(&mut s, (0.0, 0.0, 200.0, 100.0), YELLOW);
+        let mask = shape(&mut s, (50.0, 0.0, 50.0, 100.0), NAVY);
+        s.execute("select.set", &json!({"ids": [art, mask]})).unwrap();
+        s.execute("object.clippingMask.make", &json!({})).unwrap();
+        // With a real clipping path the yellow art prints only in the 50..100 pt strip.
+        let ok = s.execute("screen.separateVector", &json!({"dpi": 100, "inks": inks(), "trapMm": 0})).unwrap();
+        let y = film_image(film(&ok, "Yellow"));
+        assert!(inked(&y, 100, 70) && !inked(&y, 20, 70), "the clipping path works before it is broken");
+
+        s.edit("unusable clip", |d, _| {
+            let n = d.node_mut(NodeId(mask)).unwrap();
+            if unusable == "empty group" {
+                n.kind = NodeKind::Group { children: vec![], clip: false };
+            } else {
+                let NodeKind::Path { guide, .. } = &mut n.kind else { panic!("a path") };
+                *guide = true;
+            }
+            Ok(())
+        })
+        .unwrap();
+
+        // The renderer hides the clipped art, while the navy control art outside the clip stays.
+        let rendered = vectorcraft_render::Renderer::new().render(&s.doc().unwrap().doc, 200, 100, Affine::IDENTITY, &Default::default());
+        assert_eq!(rendered.pixel(10, 70)[3], 255, "{unusable}: control art still draws");
+        assert_eq!(rendered.pixel(100, 70)[3], 0, "{unusable}: renderer hides clipped art");
+
+        let r = s.execute("screen.separateVector", &json!({"dpi": 100, "inks": inks(), "trapMm": 0})).unwrap();
+        let navy = film_image(film(&r, "Navy"));
+        assert!(inked(&navy, 10, 70), "{unusable}: control art still prints");
+        assert!(!inked(&navy, 100, 70), "{unusable}: no clipped art on the navy film");
+        match r["films"].as_array().unwrap().iter().find(|f| f["name"] == "Yellow") {
+            None => {}
+            Some(f) => assert!(film_image(f).pixels().all(|p| p.0[0] != 0), "{unusable}: no clipped art on the yellow film"),
+        }
+    }
+}

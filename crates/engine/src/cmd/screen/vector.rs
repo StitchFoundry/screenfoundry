@@ -139,21 +139,20 @@ fn collect(doc: &Document, tones_on: bool) -> Collected {
 type Clips<'a> = &'a [(PathData, FillRule)];
 
 fn walk_children(doc: &Document, children: &[std::sync::Arc<Node>], clip: bool, clips: Clips, out: &mut Collected) {
-    // With a clip the first (bottom-most) child is the clipping path, applied to the rest.
-    let first = children.first().filter(|_| clip).and_then(|c| node_path(c));
-    match first {
-        Some((path, rule)) => {
-            let mut inner: Vec<(PathData, FillRule)> = clips.to_vec();
-            inner.push((path, rule));
-            for c in children.iter().skip(1) {
-                walk(doc, c, &inner, out);
-            }
+    if !clip {
+        for c in children {
+            walk(doc, c, clips, out);
         }
-        None => {
-            for c in children.iter().skip(usize::from(clip && !children.is_empty())) {
-                walk(doc, c, clips, out);
-            }
-        }
+        return;
+    }
+    // With a clip the first (bottom-most) child is the clipping path, applied to the rest. Nothing
+    // to clip by hides the rest, as on screen and in the SVG and PDF output.
+    let Some((first, rest)) = children.split_first() else { return };
+    let Some((path, rule)) = vectorcraft_render::effects::clip_outline(first) else { return };
+    let mut inner: Vec<(PathData, FillRule)> = clips.to_vec();
+    inner.push((PathData::from_bezpath(&path), rule));
+    for c in rest {
+        walk(doc, c, &inner, out);
     }
 }
 
