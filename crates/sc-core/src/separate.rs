@@ -26,7 +26,12 @@ pub fn extract_palette(img: &Rgba8, k: usize) -> Result<Vec<[u8; 3]>> {
     }
     let total = img.width() * img.height();
     let stride = (total / SAMPLE_CAP).max(1);
-    let samples: Vec<[u8; 3]> = img.pixels().step_by(stride).filter(|p| p[3] >= ALPHA_CUTOFF).map(|p| [p[0], p[1], p[2]]).collect();
+    let pixels = img.data().as_chunks::<4>().0;
+    let samples: Vec<[u8; 3]> = (0..total.div_ceil(stride))
+        .filter_map(|block| pixels.get(sample_index(block, stride)))
+        .filter(|p| p[3] >= ALPHA_CUTOFF)
+        .map(|p| [p[0], p[1], p[2]])
+        .collect();
     if samples.is_empty() {
         return Ok(Vec::new());
     }
@@ -102,6 +107,17 @@ pub fn extract_palette(img: &Rgba8, k: usize) -> Result<Vec<[u8; 3]>> {
         .collect();
     out.sort_by_key(|b| std::cmp::Reverse(b.0));
     Ok(out.into_iter().map(|(_, c)| c).collect())
+}
+
+/// The pixel sampled from the `block`-th run of `stride` pixels: a scattered but repeatable place in
+/// it (SplitMix64). A fixed step would keep to the same columns when it shares a factor with the
+/// image width, and miss an ink that lies only in the others.
+fn sample_index(block: usize, stride: usize) -> usize {
+    let mut z = (block as u64).wrapping_add(1).wrapping_mul(0x9e37_79b9_7f4a_7c15);
+    z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+    z ^= z >> 31;
+    block * stride + (z % stride.max(1) as u64) as usize
 }
 
 fn nearest(centers: &[[f64; 3]], l: [f64; 3]) -> usize {
@@ -186,6 +202,23 @@ mod tests {
         let p = extract_palette(&img, 4).unwrap();
         assert_eq!(p.len(), 2);
         assert!(p.contains(&[200, 30, 30]) && p.contains(&[20, 20, 160]));
+    }
+
+    #[test]
+    fn large_art_with_regular_columns_keeps_every_ink() {
+        // Stripes whose period divides the sampling step: a fixed step lands on one colour only.
+        let (red, blue) = ([200u8, 30, 30], [20u8, 20, 160]);
+        for (w, h, stripe) in [(2, 65_537, 1), (2048, 1024, 16)] {
+            let mut d = Vec::with_capacity(w * h * 4);
+            for i in 0..w * h {
+                let c = if (i % w / stripe) % 2 == 0 { red } else { blue };
+                d.extend_from_slice(&[c[0], c[1], c[2], 255]);
+            }
+            let img = Rgba8::new(w, h, d).unwrap();
+            let p = extract_palette(&img, 4).unwrap();
+            assert!(p.len() == 2 && p.contains(&red) && p.contains(&blue), "{w}x{h}: {p:?}");
+            assert_eq!(p, extract_palette(&img, 4).unwrap(), "the same art gives the same palette");
+        }
     }
 
     #[test]
