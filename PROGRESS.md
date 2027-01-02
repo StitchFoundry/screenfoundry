@@ -44,3 +44,5 @@
   (hostile, duplicate and overlong ink/DCS names keep every output inside the chosen folder, one file each). Tests only.
 - 2027-01-01 nightly maintenance: queue empty; `cargo xtask ci` all 13 steps pass (11,262 tests); screen and sc-core tests stable over 3 runs. Added garment job edge tests (print-area limits and edges, underbase default).
   Found: hidden art still trips the "outside the print area" warning (filed as a bug, not fixed).
+- 2027-01-02 nightly maintenance: queue empty; `cargo xtask ci` all 13 steps pass (11,265 tests); screen and sc-core tests stable over 3 runs. Added `engine/src/tests/screen_vector_limits.rs`
+  (the caps of `screen.separateVector` at their edges: skipped list, screened shapes, total shapes, inks, trap pairs). Tests only.
