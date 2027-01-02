@@ -360,7 +360,11 @@ fn garment_job(app: &mut VectorcraftApp, ui: &mut Ui, st: &mut ScreenPrintState)
         st.underbase = job["underbase"].as_bool().unwrap_or(false);
         st.job_key = Some(key);
     }
-    let area = job["areaIn"].as_array().map(|a| format!("{} × {} in", a[0], a[1])).unwrap_or_default();
+    let valid_dimension = |v: &Value| v.as_f64().is_some_and(|n| n.is_finite() && n > 0.0);
+    let area = match job.get("areaIn").and_then(Value::as_array).map(Vec::as_slice) {
+        Some([width, height]) if valid_dimension(width) && valid_dimension(height) => format!("{width} × {height} in"),
+        _ => tl!("Not set").to_owned(),
+    };
     ui.label(RichText::new(format!("{}: {area}", tl!("Print area"))).color(t.text_dim));
     if job["underbase"].as_bool() == Some(true) {
         ui.label(RichText::new(tl!("Dark shirt: a white underbase prints first so colours stay bright.")).color(t.text));
@@ -397,7 +401,7 @@ pub fn show(app: &mut VectorcraftApp, ui: &mut Ui) {
         // Vector art finds its own inks in the paths: no count to give, nothing to find.
         if st.method != Method::Vector {
             ui.label(RichText::new(tl!("Colors")).color(t.text_dim));
-            ui.add(egui::DragValue::new(&mut st.colors).range(1..=MAX_COLORS));
+            ui.add(egui::DragValue::new(&mut st.colors).range(1..=MAX_COLORS)).accessible_name(tl!("Colors"));
             ui.add_enabled_ui(has_doc, |ui| find = widgets::secondary_button(ui, tl!("Find Colors")).clicked());
         }
         ui.add_enabled_ui(!st.inks.is_empty(), |ui| snap = widgets::secondary_button(ui, tl!("Snap to Library")).clicked());
@@ -410,11 +414,20 @@ pub fn show(app: &mut VectorcraftApp, ui: &mut Ui) {
             let c = parse_hex(&ink.color).unwrap_or(Color32::GRAY);
             let (r, _) = ui.allocate_exact_size(vec2(16.0, 16.0), egui::Sense::hover());
             ui.painter().rect_filled(r, 2.0, c);
-            ui.add(egui::TextEdit::singleline(&mut ink.color).desired_width(64.0).font(egui::TextStyle::Monospace));
-            ui.add(egui::TextEdit::singleline(&mut ink.name).desired_width(70.0));
+            // Use the row number even for duplicate or empty ink names. Leave values to the widgets.
+            let row = (i + 1).to_string();
+            let label = |template: &str| crate::i18n::fmt(template, &[("n", &row)]);
+            ui.add(egui::TextEdit::singleline(&mut ink.color).desired_width(64.0).font(egui::TextStyle::Monospace))
+                .accessible_name(label(tl!("Ink {n} hex color")));
+            ui.add(egui::TextEdit::singleline(&mut ink.name).desired_width(70.0)).accessible_name(label(tl!("Ink {n} name")));
             ui.label(RichText::new(tl!("Mesh")).color(t.text_dim));
-            ui.add(egui::DragValue::new(&mut ink.mesh).range(1.0..=1000.0).speed(1.0));
-            if widgets::icon_button(ui, "x", tl!("Remove"), false, 16.0).clicked() {
+            ui.add(egui::DragValue::new(&mut ink.mesh).range(1.0..=1000.0).speed(1.0)).accessible_name(label(tl!("Ink {n} mesh")));
+            let mut tip = label(tl!("Remove ink {n}"));
+            if !ink.name.trim().is_empty() {
+                tip.push_str(": ");
+                tip.push_str(ink.name.trim());
+            }
+            if widgets::icon_button(ui, "x", &tip, false, 16.0).clicked() {
                 remove = Some(i);
             }
         });
@@ -429,7 +442,7 @@ pub fn show(app: &mut VectorcraftApp, ui: &mut Ui) {
         Method::Spot | Method::Vector => {
             ui.horizontal(|ui| {
                 ui.label(RichText::new(tl!("Trap")).color(t.text_dim));
-                ui.add(egui::DragValue::new(&mut st.trap_mm).range(0.0..=5.0).speed(0.05).suffix(" mm"));
+                ui.add(egui::DragValue::new(&mut st.trap_mm).range(0.0..=5.0).speed(0.05).suffix(" mm")).accessible_name(tl!("Trap"));
             });
         }
         Method::Simulated => {
@@ -442,13 +455,13 @@ pub fn show(app: &mut VectorcraftApp, ui: &mut Ui) {
             if st.screening != Screening::Am {
                 ui.horizontal(|ui| {
                     ui.label(RichText::new(tl!("Dot Size")).color(t.text_dim));
-                    ui.add(egui::DragValue::new(&mut st.dot_mm).range(0.02..=5.0).speed(0.01).suffix(" mm"));
+                    ui.add(egui::DragValue::new(&mut st.dot_mm).range(0.02..=5.0).speed(0.01).suffix(" mm")).accessible_name(tl!("Dot Size"));
                 });
             }
             if st.screening != Screening::Fm {
                 ui.horizontal(|ui| {
                     ui.label(RichText::new(tl!("Line Screen")).color(t.text_dim));
-                    ui.add(egui::DragValue::new(&mut st.lpi).range(5.0..=150.0).speed(0.5).suffix(" lpi"));
+                    ui.add(egui::DragValue::new(&mut st.lpi).range(5.0..=150.0).speed(0.5).suffix(" lpi")).accessible_name(tl!("Line Screen"));
                 });
             }
             if st.screening != Screening::Am {
@@ -462,29 +475,31 @@ pub fn show(app: &mut VectorcraftApp, ui: &mut Ui) {
             if st.screening == Screening::Hybrid {
                 ui.horizontal(|ui| {
                     ui.label(RichText::new(tl!("FM Below")).color(t.text_dim));
-                    ui.add(egui::DragValue::new(&mut st.hybrid_below_pct).range(0.0..=100.0).speed(0.5).suffix(" %"));
+                    ui.add(egui::DragValue::new(&mut st.hybrid_below_pct).range(0.0..=100.0).speed(0.5).suffix(" %"))
+                        .accessible_name(tl!("FM Below"));
                     ui.label(RichText::new(tl!("FM Above")).color(t.text_dim));
-                    ui.add(egui::DragValue::new(&mut st.hybrid_above_pct).range(0.0..=100.0).speed(0.5).suffix(" %"));
+                    ui.add(egui::DragValue::new(&mut st.hybrid_above_pct).range(0.0..=100.0).speed(0.5).suffix(" %"))
+                        .accessible_name(tl!("FM Above"));
                 });
             }
             ui.horizontal(|ui| {
                 ui.label(RichText::new(tl!("Dot Gain")).color(t.text_dim));
-                ui.add(egui::DragValue::new(&mut st.dot_gain_pct).range(0.0..=25.0).speed(0.25).suffix(" %"));
+                ui.add(egui::DragValue::new(&mut st.dot_gain_pct).range(0.0..=25.0).speed(0.25).suffix(" %")).accessible_name(tl!("Dot Gain"));
             });
             ui.horizontal(|ui| {
                 ui.label(RichText::new(tl!("Ink Limit")).color(t.text_dim));
-                ui.add(egui::DragValue::new(&mut st.ink_limit_pct).range(10.0..=100.0).speed(0.5).suffix(" %"));
+                ui.add(egui::DragValue::new(&mut st.ink_limit_pct).range(10.0..=100.0).speed(0.5).suffix(" %")).accessible_name(tl!("Ink Limit"));
             });
             ui.checkbox(&mut st.highlight_white, tl!("Highlight White"));
         }
         Method::Index => {
             ui.horizontal(|ui| {
                 ui.label(RichText::new(tl!("Pixel Size")).color(t.text_dim));
-                ui.add(egui::DragValue::new(&mut st.cell_mm).range(0.05..=5.0).speed(0.01).suffix(" mm"));
+                ui.add(egui::DragValue::new(&mut st.cell_mm).range(0.05..=5.0).speed(0.01).suffix(" mm")).accessible_name(tl!("Pixel Size"));
             });
             ui.horizontal(|ui| {
                 ui.label(RichText::new(tl!("Dither")).color(t.text_dim));
-                ui.add(egui::DragValue::new(&mut st.dither_pct).range(0.0..=100.0).speed(1.0).suffix(" %"));
+                ui.add(egui::DragValue::new(&mut st.dither_pct).range(0.0..=100.0).speed(1.0).suffix(" %")).accessible_name(tl!("Dither"));
             });
             ui.horizontal(|ui| {
                 ui.label(RichText::new(tl!("Diffusion")).color(t.text_dim));
@@ -679,6 +694,23 @@ mod tests {
     }
 
     #[test]
+    fn malformed_print_areas_do_not_break_the_garment_panel() {
+        use crate::widgets::accessibility_tests::tree;
+
+        let mut app = session_with_two_colors();
+        for area in [json!([]), json!([12]), json!(null), json!([0, 9]), json!([10, "x"]), json!([8.5, 11])] {
+            let expected = if area == json!([8.5, 11]) { "Print area: 8.5 × 11 in" } else { "Print area: Not set" };
+            let job = json!({"areaIn": area, "underbase": true});
+            let doc = &mut app.session.active_mut().unwrap().doc;
+            std::sync::Arc::make_mut(doc).set_plugin_data("screenfoundry.job", Some(job.clone()));
+            let nodes = tree(|ui| show(&mut app, ui));
+            assert!(nodes.iter().any(|n| n.role() == egui::accesskit::Role::Label && n.value() == Some(expected)), "{expected}");
+            assert!(app.ui.screen_print.underbase);
+            assert_eq!(app.session.active().unwrap().doc.plugin_data("screenfoundry.job"), Some(&job));
+        }
+    }
+
+    #[test]
     fn hex_colours_parse_or_are_refused() {
         assert_eq!(parse_hex("#fadc14"), Some(Color32::from_rgb(250, 220, 20)));
         assert_eq!(parse_hex("0a1458"), Some(Color32::from_rgb(10, 20, 88)));
@@ -696,6 +728,52 @@ mod tests {
         assert!(st.message.is_some() && st.films.is_empty(), "no document, no films: {:?}", st.message);
         find_colors(&mut app, &mut st);
         assert!(st.message.is_some() && st.inks.is_empty());
+    }
+
+    #[test]
+    fn ink_controls_have_distinct_names_even_for_duplicate_inks() {
+        use crate::widgets::accessibility_tests::{named, tree};
+
+        let mut app = session_with_two_colors();
+        let ink = InkRow { name: "Indigo".into(), color: "#0a1458".into(), mesh: 200.0 };
+        app.ui.screen_print.inks = vec![ink; 2];
+        let nodes = tree(|ui| show(&mut app, ui));
+        for row in 1..=2 {
+            for (field, expected) in [("hex color", "#0a1458"), ("name", "Indigo")] {
+                let text = named(&nodes, &format!("Ink {row} {field}"));
+                assert_eq!(text.role(), egui::accesskit::Role::TextInput);
+                assert_eq!(text.value(), Some(expected));
+            }
+            let mesh = named(&nodes, &format!("Ink {row} mesh"));
+            assert_eq!(mesh.role(), egui::accesskit::Role::SpinButton);
+            assert_eq!(mesh.numeric_value(), Some(200.0));
+            assert_eq!(mesh.min_numeric_value(), Some(1.0));
+            assert_eq!(mesh.max_numeric_value(), Some(1000.0));
+            let remove = named(&nodes, &format!("Remove ink {row}: Indigo"));
+            assert_eq!(remove.role(), egui::accesskit::Role::Button);
+        }
+    }
+
+    #[test]
+    fn number_fields_are_named_after_the_text_beside_them() {
+        use crate::widgets::accessibility_tests::{named, tree};
+
+        let mut app = session_with_two_colors();
+        for (method, screening, fields) in [
+            (Method::Spot, Screening::Am, &["Colors", "Trap"][..]),
+            (Method::Vector, Screening::Am, &["Trap"]),
+            (Method::Simulated, Screening::Hybrid, &["Colors", "Dot Size", "Line Screen", "FM Below", "FM Above", "Dot Gain", "Ink Limit"]),
+            (Method::Index, Screening::Am, &["Colors", "Pixel Size", "Dither"]),
+        ] {
+            app.ui.screen_print.method = method;
+            app.ui.screen_print.screening = screening;
+            let nodes = tree(|ui| show(&mut app, ui));
+            for field in fields {
+                let node = named(&nodes, field);
+                assert_eq!(node.role(), egui::accesskit::Role::SpinButton, "{field}");
+                assert!(node.numeric_value().is_some(), "{field} speaks its value");
+            }
+        }
     }
 
     #[test]
