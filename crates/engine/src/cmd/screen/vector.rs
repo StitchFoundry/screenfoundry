@@ -73,9 +73,9 @@ struct Raw {
 
 #[derive(Default)]
 struct Collected {
-    /// The opacity of the groups being walked, multiplied.
+    /// The opacity of the layers and groups being walked, multiplied.
     opacity: f64,
-    /// Inside a group whose blend mode overprints.
+    /// Inside a layer or group whose blend mode overprints.
     blend_overprint: bool,
     /// Whether tints and gradients are screened (else tints print solid and gradients are skipped).
     tones_on: bool,
@@ -166,7 +166,13 @@ fn walk(doc: &Document, n: &Node, clips: Clips, out: &mut Collected) {
             if *template || !*printable {
                 return;
             }
+            // A layer's opacity and blend mode reach what is on it, as a group's do.
+            out.transparent += usize::from(is_transparent(n, out.tones_on));
+            let (outer_opacity, outer_blend) = (out.opacity, out.blend_overprint);
+            out.opacity *= f64::from(n.opacity).clamp(0.0, 1.0);
+            out.blend_overprint |= overprints(n.blend);
             walk_children(doc, children, *clip, clips, out);
+            (out.opacity, out.blend_overprint) = (outer_opacity, outer_blend);
         }
         NodeKind::Group { children, clip } => {
             out.transparent += usize::from(is_transparent(n, out.tones_on));

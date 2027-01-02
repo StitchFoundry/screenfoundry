@@ -1486,6 +1486,29 @@ fn vector_opacity_prints_as_dots_over_what_shows_through() {
 }
 
 #[test]
+fn vector_layer_opacity_prints_like_group_opacity() {
+    for (opacity, tones, expected) in [(100, true, 1.0), (50, true, 0.5), (0, true, 0.0), (50, false, 1.0)] {
+        for container in ["layer", "group"] {
+            let mut s = Session::new();
+            s.execute("file.new", &json!({"width": 200, "height": 100})).unwrap();
+            let art = shape(&mut s, (0.0, 0.0, 200.0, 100.0), NAVY);
+            let id = if container == "layer" {
+                s.doc().unwrap().doc.layers[0].id.0
+            } else {
+                s.execute("object.group", &json!({"ids": [art]})).unwrap()["id"].as_u64().unwrap()
+            };
+            s.execute("transparency.set", &json!({"ids": [id], "opacity": opacity})).unwrap();
+            let p = json!({"dpi": 300, "inks": inks(), "trapMm": 0, "minDot": 0, "maxDot": 1, "tones": tones});
+            let r = s.execute("screen.separateVector", &p).unwrap();
+            let share = r["films"].as_array().unwrap().iter().find(|f| f["name"] == "Navy").map_or(0.0, |f| inked_share(f, 100, 700));
+            assert!((share - expected).abs() < 0.1, "{container} at {opacity}%, tones {tones}: {share}");
+            let noted = r["notes"].as_array().unwrap().iter().any(|n| n.as_str().unwrap().contains("opacity"));
+            assert_eq!(noted, !tones, "{container} at {opacity}%, tones {tones}: {r}");
+        }
+    }
+}
+
+#[test]
 fn vector_symbol_instances_are_separated_through_their_art() {
     let mut s = Session::new();
     s.execute("file.new", &json!({"width": 200, "height": 100})).unwrap();
